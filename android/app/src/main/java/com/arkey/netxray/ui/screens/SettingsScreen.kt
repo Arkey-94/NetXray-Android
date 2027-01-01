@@ -2,8 +2,7 @@ package com.arkey.netxray.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,7 +23,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.arkey.netxray.model.AccentMode
 import com.arkey.netxray.model.GraphStyle
@@ -39,63 +38,57 @@ import com.arkey.netxray.model.NetXraySettings
 import com.arkey.netxray.model.SpeedUnit
 import com.arkey.netxray.model.ThemeMode
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     settings: NetXraySettings,
     onSave: (NetXraySettings) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var draft by remember(settings) { mutableStateOf(settings) }
-    var hostText by remember(settings.host) { mutableStateOf(settings.host) }
-    var countText by remember(settings.packetCount) { mutableStateOf(settings.packetCount.toString()) }
-    var intervalText by remember(settings.intervalMs) { mutableStateOf(settings.intervalMs.toString()) }
-    var streakText by remember(settings.lossStreakStop) { mutableStateOf(settings.lossStreakStop.toString()) }
-    var speedSecText by remember(settings.speedDurationSec) { mutableStateOf(settings.speedDurationSec.toString()) }
-    var savedBanner by remember { mutableStateOf(false) }
-
-    LaunchedEffect(savedBanner) {
-        if (savedBanner) {
-            kotlinx.coroutines.delay(2000)
-            savedBanner = false
-        }
-    }
+    var host by remember(settings) { mutableStateOf(settings.host) }
+    var packets by remember(settings) { mutableStateOf(settings.packetCount.toString()) }
+    var interval by remember(settings) { mutableStateOf(settings.intervalMs.toString()) }
+    var lossStop by remember(settings) { mutableStateOf(settings.lossStreakStop.toString()) }
+    var speedSec by remember(settings) { mutableStateOf(settings.speedDurationSec.toString()) }
+    var themeMode by remember(settings) { mutableStateOf(settings.themeMode) }
+    var accentMode by remember(settings) { mutableStateOf(settings.accentMode) }
+    var speedUnit by remember(settings) { mutableStateOf(settings.speedUnit) }
+    var graphStyle by remember(settings) { mutableStateOf(settings.graphStyle) }
+    var keepScreenOn by remember(settings) { mutableStateOf(settings.keepScreenOn) }
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text("Настройки", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+        Text("Настройки", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
 
-        // Пинг и авто-стоп
         Card(
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
         ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Пинг и авто-стоп", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 OutlinedTextField(
-                    value = hostText,
-                    onValueChange = { hostText = it },
+                    value = host,
+                    onValueChange = { host = it },
                     label = { Text("Цель (хост или IP)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
-                        value = countText,
-                        onValueChange = { countText = it.filter(Char::isDigit) },
+                        value = packets,
+                        onValueChange = { packets = it.filter(Char::isDigit) },
                         label = { Text("Пакетов") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
-                        value = intervalText,
-                        onValueChange = { intervalText = it.filter(Char::isDigit) },
+                        value = interval,
+                        onValueChange = { interval = it.filter(Char::isDigit) },
                         label = { Text("Интервал, мс") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -103,15 +96,15 @@ fun SettingsScreen(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
-                        value = streakText,
-                        onValueChange = { streakText = it.filter(Char::isDigit) },
+                        value = lossStop,
+                        onValueChange = { lossStop = it.filter(Char::isDigit) },
                         label = { Text("Стоп при потерях подряд") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
-                        value = speedSecText,
-                        onValueChange = { speedSecText = it.filter(Char::isDigit) },
+                        value = speedSec,
+                        onValueChange = { speedSec = it.filter(Char::isDigit) },
                         label = { Text("Speedtest, сек") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -120,71 +113,84 @@ fun SettingsScreen(
             }
         }
 
-        // Тема и акценты
         Card(
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
         ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Тема и акцент", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
 
                 Text("Тема", style = MaterialTheme.typography.labelMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(
-                        ThemeMode.SYSTEM to "Авто (система)",
+                        ThemeMode.SYSTEM to "Авто",
                         ThemeMode.LIGHT to "Светлая",
                         ThemeMode.DARK to "Тёмная"
                     ).forEach { (mode, title) ->
                         FilterChip(
-                            selected = draft.themeMode == mode,
-                            onClick = { draft = draft.copy(themeMode = mode) },
+                            selected = themeMode == mode,
+                            onClick = { themeMode = mode },
                             label = { Text(title) }
                         )
                     }
                 }
 
                 Text("Акцентный цвет", style = MaterialTheme.typography.labelMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(
-                        AccentMode.SYSTEM_DYNAMIC to "Системный (Material You)",
-                        AccentMode.BLUE to "Синий",
-                        AccentMode.EMERALD to "Изумрудный",
-                        AccentMode.PURPLE to "Фиолетовый",
-                        AccentMode.AMBER to "Янтарный"
-                    ).forEach { (mode, title) ->
-                        FilterChip(
-                            selected = draft.accentMode == mode,
-                            onClick = { draft = draft.copy(accentMode = mode) },
-                            label = { Text(title) }
-                        )
-                    }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(
+                        selected = accentMode == AccentMode.SYSTEM_DYNAMIC,
+                        onClick = { accentMode = AccentMode.SYSTEM_DYNAMIC },
+                        label = { Text("Material You") }
+                    )
+                    FilterChip(
+                        selected = accentMode == AccentMode.BLUE,
+                        onClick = { accentMode = AccentMode.BLUE },
+                        label = { Text("Синий") }
+                    )
+                    FilterChip(
+                        selected = accentMode == AccentMode.EMERALD,
+                        onClick = { accentMode = AccentMode.EMERALD },
+                        label = { Text("Изумруд") }
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(
+                        selected = accentMode == AccentMode.PURPLE,
+                        onClick = { accentMode = AccentMode.PURPLE },
+                        label = { Text("Фиолет") }
+                    )
+                    FilterChip(
+                        selected = accentMode == AccentMode.AMBER,
+                        onClick = { accentMode = AccentMode.AMBER },
+                        label = { Text("Янтарь") }
+                    )
                 }
 
                 Text("Стиль графика Ping", style = MaterialTheme.typography.labelMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(
                         GraphStyle.AREA to "Заливка",
                         GraphStyle.LINE to "Линия",
                         GraphStyle.STEPS to "Ступеньки"
-                    ).forEach { (style, title) ->
+                    ).forEach { (st, title) ->
                         FilterChip(
-                            selected = draft.graphStyle == style,
-                            onClick = { draft = draft.copy(graphStyle = style) },
+                            selected = graphStyle == st,
+                            onClick = { graphStyle = st },
                             label = { Text(title) }
                         )
                     }
                 }
 
                 Text("Единицы скорости", style = MaterialTheme.typography.labelMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(
                         SpeedUnit.MBPS to "Мбит/с",
                         SpeedUnit.MB_PER_SEC to "МБ/с",
                         SpeedUnit.BOTH to "Оба"
-                    ).forEach { (unit, title) ->
+                    ).forEach { (u, title) ->
                         FilterChip(
-                            selected = draft.speedUnit == unit,
-                            onClick = { draft = draft.copy(speedUnit = unit) },
+                            selected = speedUnit == u,
+                            onClick = { speedUnit = u },
                             label = { Text(title) }
                         )
                     }
@@ -196,50 +202,76 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text("Не гасить экран во время теста", style = MaterialTheme.typography.bodyMedium)
-                    Switch(
-                        checked = draft.keepScreenOn,
-                        onCheckedChange = { draft = draft.copy(keepScreenOn = it) }
-                    )
+                    Switch(checked = keepScreenOn, onCheckedChange = { keepScreenOn = it })
                 }
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             Button(
                 onClick = {
-                    val updated = draft.copy(
-                        host = hostText.ifBlank { "yandex.ru" }.trim(),
-                        packetCount = (countText.toIntOrNull() ?: 100).coerceIn(1, 5000),
-                        intervalMs = (intervalText.toIntOrNull() ?: 1000).coerceIn(100, 60000),
-                        lossStreakStop = (streakText.toIntOrNull() ?: 5).coerceIn(0, 1000),
-                        speedDurationSec = (speedSecText.toIntOrNull() ?: 15).coerceIn(5, 60)
+                    val updated = NetXraySettings(
+                        host = host.trim().ifEmpty { "yandex.ru" },
+                        packetCount = packets.toIntOrNull()?.coerceIn(1, 5000) ?: 100,
+                        intervalMs = interval.toIntOrNull()?.coerceIn(100, 60000) ?: 1000,
+                        lossStreakStop = lossStop.toIntOrNull()?.coerceIn(0, 500) ?: 5,
+                        speedDurationSec = speedSec.toIntOrNull()?.coerceIn(5, 60) ?: 15,
+                        themeMode = themeMode,
+                        accentMode = accentMode,
+                        speedUnit = speedUnit,
+                        graphStyle = graphStyle,
+                        keepScreenOn = keepScreenOn
                     )
-                    draft = updated
                     onSave(updated)
-                    savedBanner = true
                 },
+                contentPadding = PaddingValues(vertical = 12.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                Text(if (savedBanner) "Сохранено" else "Сохранить")
+                Text("Сохранить")
             }
 
             OutlinedButton(
                 onClick = {
                     val def = NetXraySettings()
-                    draft = def
-                    hostText = def.host
-                    countText = def.packetCount.toString()
-                    intervalText = def.intervalMs.toString()
-                    streakText = def.lossStreakStop.toString()
-                    speedSecText = def.speedDurationSec.toString()
+                    host = def.host
+                    packets = def.packetCount.toString()
+                    interval = def.intervalMs.toString()
+                    lossStop = def.lossStreakStop.toString()
+                    speedSec = def.speedDurationSec.toString()
+                    themeMode = def.themeMode
+                    accentMode = def.accentMode
+                    speedUnit = def.speedUnit
+                    graphStyle = def.graphStyle
+                    keepScreenOn = def.keepScreenOn
                     onSave(def)
-                    savedBanner = true
-                }
+                },
+                contentPadding = PaddingValues(vertical = 12.dp)
             ) {
                 Text("Сброс")
             }
         }
 
-        Spacer(Modifier.height(84.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = "Built by Arkey",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = "v0.7.2-android-beta",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                textAlign = TextAlign.Center
+            )
+        }
+
+        Spacer(Modifier.height(92.dp))
     }
 }
