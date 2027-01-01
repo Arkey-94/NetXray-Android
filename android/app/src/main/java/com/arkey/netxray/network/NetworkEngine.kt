@@ -126,7 +126,7 @@ object NetworkEngine {
                                 readTimeout = 8000
                                 instanceFollowRedirects = true
                                 setRequestProperty("Cache-Control", "no-cache")
-                                setRequestProperty("User-Agent", "NetXray-Android/0.7.2-android-beta")
+                                setRequestProperty("User-Agent", "NetXray-Android/0.7.6-android-beta")
                             }
                             conn.connect()
                             if (conn.responseCode in 200..299) {
