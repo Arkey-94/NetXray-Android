@@ -1,6 +1,7 @@
 package com.arkey.netxray
 
 import android.os.Bundle
+import android.view.HapticFeedbackConstants
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -29,6 +30,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.arkey.netxray.data.SettingsStore
 import com.arkey.netxray.model.AppTab
@@ -61,6 +63,7 @@ class MainActivity : ComponentActivity() {
             val savedSettings by store.settingsFlow.collectAsStateWithLifecycle(initialValue = NetXraySettings())
             var uiState by remember { mutableStateOf(NetXrayUiState(settings = savedSettings)) }
             val scope = rememberCoroutineScope()
+            val view = LocalView.current
             var activeJob by remember { mutableStateOf<Job?>(null) }
             var previousTabIndex by remember { mutableIntStateOf(AppTab.entries.indexOf(uiState.tab)) }
 
@@ -106,6 +109,12 @@ class MainActivity : ComponentActivity() {
                 onDispose {}
             }
 
+            fun vibrate(constant: Int = HapticFeedbackConstants.KEYBOARD_TAP) {
+                if (uiState.settings.hapticsEnabled) {
+                    view.performHapticFeedback(constant)
+                }
+            }
+
             fun nowTime(): String = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
 
             fun appendLog(cat: String, msg: String, alsoSummary: Boolean = false) {
@@ -122,6 +131,7 @@ class MainActivity : ComponentActivity() {
             fun stopAll() {
                 activeJob?.cancel()
                 activeJob = null
+                vibrate(HapticFeedbackConstants.CONTEXT_CLICK)
                 uiState = uiState.copy(
                     isRunningAny = false,
                     isPingRunning = false,
@@ -130,6 +140,39 @@ class MainActivity : ComponentActivity() {
                     speedPhase = "Остановлено"
                 )
                 appendLog("NET", "Операция остановлена", alsoSummary = true)
+            }
+
+            fun resetMeasurementByPull() {
+                scope.launch {
+                    uiState = uiState.copy(isRefreshing = true)
+                    activeJob?.cancel()
+                    activeJob = null
+                    vibrate(HapticFeedbackConstants.CONFIRM)
+                    delay(180)
+                    uiState = uiState.copy(
+                        isRefreshing = false,
+                        isRunningAny = false,
+                        isPingRunning = false,
+                        isSpeedRunning = false,
+                        pingHistory = emptyList(),
+                        avgPingMs = null,
+                        maxPingMs = null,
+                        jitterMs = null,
+                        lossPercent = 0.0,
+                        sentPackets = 0,
+                        lostPackets = 0,
+                        pingAlert = false,
+                        lossAlert = false,
+                        pingProgress = 0f,
+                        speedPingMs = null,
+                        downloadMbps = null,
+                        uploadMbps = null,
+                        speedPhase = "Ожидание запуска",
+                        speedProgress = 0f,
+                        statusText = "Готов к работе"
+                    )
+                    appendLog("NET", "Замер сброшен (обновление экрана)", alsoSummary = true)
+                }
             }
 
             suspend fun runPingPhase(cfg: NetXraySettings): Pair<Double, Int> {
@@ -189,6 +232,7 @@ class MainActivity : ComponentActivity() {
                     )
 
                     if (cfg.lossStreakStop > 0 && lossStreak >= cfg.lossStreakStop) {
+                        vibrate(HapticFeedbackConstants.REJECT)
                         appendLog("ERR", "Авто-стоп: $lossStreak потерь подряд", alsoSummary = true)
                         break
                     }
@@ -276,6 +320,7 @@ class MainActivity : ComponentActivity() {
                                 state = uiState,
                                 onStartAll = {
                                     activeJob?.cancel()
+                                    vibrate(HapticFeedbackConstants.CONFIRM)
                                     activeJob = scope.launch {
                                         try {
                                             val cfg = uiState.settings
@@ -297,6 +342,7 @@ class MainActivity : ComponentActivity() {
                                                     "Сеть в порядке (пинг $avgStr мс, потери 0, DL $downStr Мбит/с)"
                                             }
                                             appendLog("INFO", verdict, alsoSummary = true)
+                                            vibrate(HapticFeedbackConstants.CONFIRM)
                                         } finally {
                                             uiState = uiState.copy(
                                                 isRunningAny = false,
@@ -311,9 +357,12 @@ class MainActivity : ComponentActivity() {
                                     if (uiState.isPingRunning) stopAll()
                                     else {
                                         activeJob?.cancel()
+                                        vibrate(HapticFeedbackConstants.CONFIRM)
                                         activeJob = scope.launch {
-                                            try { runPingPhase(uiState.settings) }
-                                            finally {
+                                            try {
+                                                runPingPhase(uiState.settings)
+                                                vibrate(HapticFeedbackConstants.CONFIRM)
+                                            } finally {
                                                 uiState = uiState.copy(
                                                     isRunningAny = false,
                                                     isPingRunning = false,
@@ -327,9 +376,12 @@ class MainActivity : ComponentActivity() {
                                     if (uiState.isSpeedRunning) stopAll()
                                     else {
                                         activeJob?.cancel()
+                                        vibrate(HapticFeedbackConstants.CONFIRM)
                                         activeJob = scope.launch {
-                                            try { runSpeedPhase(uiState.settings) }
-                                            finally {
+                                            try {
+                                                runSpeedPhase(uiState.settings)
+                                                vibrate(HapticFeedbackConstants.CONFIRM)
+                                            } finally {
                                                 uiState = uiState.copy(
                                                     isRunningAny = false,
                                                     isSpeedRunning = false,
@@ -339,7 +391,8 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 },
-                                onStopAll = ::stopAll
+                                onStopAll = ::stopAll,
+                                onRefreshReset = ::resetMeasurementByPull
                             )
 
                             AppTab.SETTINGS -> SettingsScreen(
@@ -347,6 +400,7 @@ class MainActivity : ComponentActivity() {
                                 onSave = { updated ->
                                     scope.launch {
                                         store.save(updated)
+                                        vibrate(HapticFeedbackConstants.CONFIRM)
                                         uiState = uiState.copy(settings = updated, statusText = "Сохранено")
                                         appendLog("INFO", "Настройки сохранены (${updated.host}, ${updated.accentMode})")
                                     }
@@ -356,6 +410,7 @@ class MainActivity : ComponentActivity() {
                             AppTab.LOGS -> LogsScreen(
                                 logs = uiState.logs,
                                 onClear = {
+                                    vibrate(HapticFeedbackConstants.CONTEXT_CLICK)
                                     uiState = uiState.copy(logs = emptyList(), summaryLines = emptyList())
                                 }
                             )
@@ -364,7 +419,11 @@ class MainActivity : ComponentActivity() {
 
                     GalaxyFloatingBar(
                         currentTab = uiState.tab,
-                        onSelect = { tab -> uiState = uiState.copy(tab = tab) },
+                        showLabels = uiState.settings.showNavLabels,
+                        onSelect = { tab ->
+                            vibrate(HapticFeedbackConstants.KEYBOARD_TAP)
+                            uiState = uiState.copy(tab = tab)
+                        },
                         modifier = Modifier.align(Alignment.BottomCenter)
                     )
                 }
