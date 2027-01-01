@@ -34,18 +34,22 @@ import com.arkey.netxray.model.AppTab
 @Composable
 fun GalaxyFloatingBar(
     currentTab: AppTab,
+    showLabels: Boolean,
     onSelect: (AppTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val barHeight = if (showLabels) 62.dp else 50.dp
+    val horizontalPadding = if (showLabels) 44.dp else 68.dp
+
     Surface(
         shape = RoundedCornerShape(30.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
         shadowElevation = 8.dp,
         modifier = modifier
             .navigationBarsPadding()
-            .padding(horizontal = 44.dp, vertical = 10.dp)
+            .padding(horizontal = horizontalPadding, vertical = 10.dp)
             .fillMaxWidth()
-            .height(62.dp)
+            .height(barHeight)
     ) {
         Row(
             modifier = Modifier
@@ -83,17 +87,19 @@ fun GalaxyFloatingBar(
                             contentDescription = tab.label,
                             tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
                             else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(if (showLabels) 20.dp else 22.dp)
                         )
-                        Text(
-                            text = tab.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        if (showLabels) {
+                            Text(
+                                text = tab.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
