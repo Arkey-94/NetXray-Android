@@ -21,7 +21,9 @@ data class NetXraySettings(
     val accentMode: AccentMode = AccentMode.SYSTEM_DYNAMIC,
     val speedUnit: SpeedUnit = SpeedUnit.MBPS,
     val graphStyle: GraphStyle = GraphStyle.AREA,
-    val keepScreenOn: Boolean = false
+    val keepScreenOn: Boolean = false,
+    val showNavLabels: Boolean = true,
+    val hapticsEnabled: Boolean = true
 )
 
 data class LogItem(
@@ -37,6 +39,7 @@ data class NetXrayUiState(
     val isRunningAny: Boolean = false,
     val isPingRunning: Boolean = false,
     val isSpeedRunning: Boolean = false,
+    val isRefreshing: Boolean = false,
     val pingHistory: List<Double> = emptyList(),
     val avgPingMs: Double? = null,
     val maxPingMs: Double? = null,
