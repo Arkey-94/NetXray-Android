@@ -71,7 +71,6 @@ fun XrayScreen(
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Верхняя панель: СТАРТ, роутер, статус
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -176,7 +175,7 @@ fun XrayScreen(
                 }
 
                 LinearProgressIndicator(
-                    progress = { state.progress },
+                    progress = { state.pingProgress },
                     modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape)
                 )
 
@@ -239,6 +238,11 @@ fun XrayScreen(
                     )
                 }
 
+                LinearProgressIndicator(
+                    progress = { state.speedProgress },
+                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape)
+                )
+
                 Text(state.speedPhase, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -271,7 +275,6 @@ fun XrayScreen(
             }
         }
 
-        // Зазор под плавающую панель Galaxy Store
         Spacer(Modifier.height(76.dp))
     }
 }
@@ -317,7 +320,6 @@ private fun PingGraphCanvas(
         val maxVal = (values.maxOrNull() ?: 10.0).coerceAtLeast(10.0) * 1.2
         val stepX = if (values.size == 1) 0f else size.width / (values.size - 1)
 
-        // Сетка
         listOf(0.2f, 0.5f, 0.85f).forEach { frac ->
             val y = size.height * frac
             drawLine(Color.White.copy(alpha = 0.1f), Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
