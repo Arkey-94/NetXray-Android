@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.arkey.netxray.model.GraphStyle
 import com.arkey.netxray.model.NetXrayUiState
 import com.arkey.netxray.model.SpeedUnit
+import kotlin.math.roundToInt
 
 @Composable
 fun XrayScreen(
@@ -174,9 +175,15 @@ fun XrayScreen(
                     )
                 }
 
+                // Своя полоса прогресса пинга
                 LinearProgressIndicator(
-                    progress = { state.pingProgress },
-                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape)
+                    progress = { state.pingProgress.coerceIn(0f, 1f) },
+                    color = if (state.pingAlert || state.lossAlert) alertColor else primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(CircleShape)
                 )
 
                 PingGraphCanvas(
@@ -238,12 +245,38 @@ fun XrayScreen(
                     )
                 }
 
-                LinearProgressIndicator(
-                    progress = { state.speedProgress },
-                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape)
-                )
-
-                Text(state.speedPhase, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // Своя отдельная полоса прогресса замера скорости
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = state.speedPhase,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "${(state.speedProgress.coerceIn(0f, 1f) * 100f).roundToInt()}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF22C55E)
+                        )
+                    }
+                    LinearProgressIndicator(
+                        progress = { state.speedProgress.coerceIn(0f, 1f) },
+                        color = Color(0xFF22C55E),
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(CircleShape)
+                    )
+                }
             }
         }
 
