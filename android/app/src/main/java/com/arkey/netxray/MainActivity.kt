@@ -6,6 +6,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -14,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -53,6 +62,7 @@ class MainActivity : ComponentActivity() {
             var uiState by remember { mutableStateOf(NetXrayUiState(settings = savedSettings)) }
             val scope = rememberCoroutineScope()
             var activeJob by remember { mutableStateOf<Job?>(null) }
+            var previousTabIndex by remember { mutableIntStateOf(AppTab.entries.indexOf(uiState.tab)) }
 
             LaunchedEffect(savedSettings) {
                 uiState = uiState.copy(settings = savedSettings)
@@ -242,94 +252,114 @@ class MainActivity : ComponentActivity() {
                         .fillMaxSize()
                         .background(MaterialTheme.colorScheme.background)
                 ) {
-                    when (uiState.tab) {
-                        AppTab.XRAY -> XrayScreen(
-                            state = uiState,
-                            onStartAll = {
-                                activeJob?.cancel()
-                                activeJob = scope.launch {
-                                    try {
-                                        val cfg = uiState.settings
-                                        val (avg, lost) = runPingPhase(cfg)
-                                        val down = runSpeedPhase(cfg)
+                    AnimatedContent(
+                        targetState = uiState.tab,
+                        label = "tab_transition",
+                        transitionSpec = {
+                            val currentIndex = AppTab.entries.indexOf(targetState)
+                            val direction = if (currentIndex >= previousTabIndex) 1 else -1
+                            previousTabIndex = currentIndex
 
-                                        val avgStr = String.format(Locale.US, "%.1f", avg)
-                                        val downStr = String.format(Locale.US, "%.1f", down)
-                                        val verdict = when {
-                                            lost > 0 && down <= 80.0 ->
-                                                "Потери: $lost, DL: $downStr Мбит/с. ВНИМАНИЕ!"
-                                            lost > 0 ->
-                                                "Потери: $lost. ВНИМАНИЕ! Есть потеря пакетов."
-                                            avg > 50.0 ->
-                                                "Высокий пинг ($avgStr мс), DL: $downStr Мбит/с. ВНИМАНИЕ!"
-                                            down <= 80.0 ->
-                                                "DL: $downStr Мбит/с. ВНИМАНИЕ! Низкая скорость."
-                                            else ->
-                                                "Сеть в порядке (пинг $avgStr мс, потери 0, DL $downStr Мбит/с)"
-                                        }
-                                        appendLog("INFO", verdict, alsoSummary = true)
-                                    } finally {
-                                        uiState = uiState.copy(
-                                            isRunningAny = false,
-                                            isPingRunning = false,
-                                            isSpeedRunning = false,
-                                            statusText = "Готов к работе"
-                                        )
-                                    }
-                                }
-                            },
-                            onTogglePing = {
-                                if (uiState.isPingRunning) stopAll()
-                                else {
+                            (slideInHorizontally(
+                                animationSpec = tween(260, easing = FastOutSlowInEasing)
+                            ) { fullWidth -> direction * (fullWidth / 8) } + fadeIn(
+                                animationSpec = tween(220, easing = FastOutSlowInEasing)
+                            )) togetherWith (slideOutHorizontally(
+                                animationSpec = tween(220, easing = FastOutSlowInEasing)
+                            ) { fullWidth -> -direction * (fullWidth / 10) } + fadeOut(
+                                animationSpec = tween(160, easing = FastOutSlowInEasing)
+                            ))
+                        }
+                    ) { tab ->
+                        when (tab) {
+                            AppTab.XRAY -> XrayScreen(
+                                state = uiState,
+                                onStartAll = {
                                     activeJob?.cancel()
                                     activeJob = scope.launch {
-                                        try { runPingPhase(uiState.settings) }
-                                        finally {
+                                        try {
+                                            val cfg = uiState.settings
+                                            val (avg, lost) = runPingPhase(cfg)
+                                            val down = runSpeedPhase(cfg)
+
+                                            val avgStr = String.format(Locale.US, "%.1f", avg)
+                                            val downStr = String.format(Locale.US, "%.1f", down)
+                                            val verdict = when {
+                                                lost > 0 && down <= 80.0 ->
+                                                    "Потери: $lost, DL: $downStr Мбит/с. ВНИМАНИЕ!"
+                                                lost > 0 ->
+                                                    "Потери: $lost. ВНИМАНИЕ! Есть потеря пакетов."
+                                                avg > 50.0 ->
+                                                    "Высокий пинг ($avgStr мс), DL: $downStr Мбит/с. ВНИМАНИЕ!"
+                                                down <= 80.0 ->
+                                                    "DL: $downStr Мбит/с. ВНИМАНИЕ! Низкая скорость."
+                                                else ->
+                                                    "Сеть в порядке (пинг $avgStr мс, потери 0, DL $downStr Мбит/с)"
+                                            }
+                                            appendLog("INFO", verdict, alsoSummary = true)
+                                        } finally {
                                             uiState = uiState.copy(
                                                 isRunningAny = false,
                                                 isPingRunning = false,
-                                                statusText = "Готов к работе"
-                                            )
-                                        }
-                                    }
-                                }
-                            },
-                            onToggleSpeed = {
-                                if (uiState.isSpeedRunning) stopAll()
-                                else {
-                                    activeJob?.cancel()
-                                    activeJob = scope.launch {
-                                        try { runSpeedPhase(uiState.settings) }
-                                        finally {
-                                            uiState = uiState.copy(
-                                                isRunningAny = false,
                                                 isSpeedRunning = false,
                                                 statusText = "Готов к работе"
                                             )
                                         }
                                     }
-                                }
-                            },
-                            onStopAll = ::stopAll
-                        )
+                                },
+                                onTogglePing = {
+                                    if (uiState.isPingRunning) stopAll()
+                                    else {
+                                        activeJob?.cancel()
+                                        activeJob = scope.launch {
+                                            try { runPingPhase(uiState.settings) }
+                                            finally {
+                                                uiState = uiState.copy(
+                                                    isRunningAny = false,
+                                                    isPingRunning = false,
+                                                    statusText = "Готов к работе"
+                                                )
+                                            }
+                                        }
+                                    }
+                                },
+                                onToggleSpeed = {
+                                    if (uiState.isSpeedRunning) stopAll()
+                                    else {
+                                        activeJob?.cancel()
+                                        activeJob = scope.launch {
+                                            try { runSpeedPhase(uiState.settings) }
+                                            finally {
+                                                uiState = uiState.copy(
+                                                    isRunningAny = false,
+                                                    isSpeedRunning = false,
+                                                    statusText = "Готов к работе"
+                                                )
+                                            }
+                                        }
+                                    }
+                                },
+                                onStopAll = ::stopAll
+                            )
 
-                        AppTab.SETTINGS -> SettingsScreen(
-                            settings = uiState.settings,
-                            onSave = { updated ->
-                                scope.launch {
-                                    store.save(updated)
-                                    uiState = uiState.copy(settings = updated, statusText = "Сохранено")
-                                    appendLog("INFO", "Настройки сохранены (${updated.host}, ${updated.accentMode})")
+                            AppTab.SETTINGS -> SettingsScreen(
+                                settings = uiState.settings,
+                                onSave = { updated ->
+                                    scope.launch {
+                                        store.save(updated)
+                                        uiState = uiState.copy(settings = updated, statusText = "Сохранено")
+                                        appendLog("INFO", "Настройки сохранены (${updated.host}, ${updated.accentMode})")
+                                    }
                                 }
-                            }
-                        )
+                            )
 
-                        AppTab.LOGS -> LogsScreen(
-                            logs = uiState.logs,
-                            onClear = {
-                                uiState = uiState.copy(logs = emptyList(), summaryLines = emptyList())
-                            }
-                        )
+                            AppTab.LOGS -> LogsScreen(
+                                logs = uiState.logs,
+                                onClear = {
+                                    uiState = uiState.copy(logs = emptyList(), summaryLines = emptyList())
+                                }
+                            )
+                        }
                     }
 
                     GalaxyFloatingBar(
