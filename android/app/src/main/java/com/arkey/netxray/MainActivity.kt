@@ -253,15 +253,19 @@ class MainActivity : ComponentActivity() {
                                         val (avg, lost) = runPingPhase(cfg)
                                         val down = runSpeedPhase(cfg)
 
+                                        val avgStr = String.format(Locale.US, "%.1f", avg)
+                                        val downStr = String.format(Locale.US, "%.1f", down)
                                         val verdict = when {
-                                            lost == 0 && avg in 0.1..20.0 && down > 80.0 ->
-                                                "Сеть в порядке (пинг ${String.format(Locale.US, "%.1f", avg)} мс, потери 0, DL ${String.format(Locale.US, "%.1f", down)} Мбит/с)"
                                             lost > 0 && down <= 80.0 ->
-                                                "Потери: $lost, DL: ${String.format(Locale.US, "%.1f", down)} Мбит/с. ВНИМАНИЕ!"
+                                                "Потери: $lost, DL: $downStr Мбит/с. ВНИМАНИЕ!"
                                             lost > 0 ->
                                                 "Потери: $lost. ВНИМАНИЕ! Есть потеря пакетов."
+                                            avg > 50.0 ->
+                                                "Высокий пинг ($avgStr мс), DL: $downStr Мбит/с. ВНИМАНИЕ!"
+                                            down <= 80.0 ->
+                                                "DL: $downStr Мбит/с. ВНИМАНИЕ! Низкая скорость."
                                             else ->
-                                                "DL: ${String.format(Locale.US, "%.1f", down)} Мбит/с. ВНИМАНИЕ! Низкая скорость."
+                                                "Сеть в порядке (пинг $avgStr мс, потери 0, DL $downStr Мбит/с)"
                                         }
                                         appendLog("INFO", verdict, alsoSummary = true)
                                     } finally {
