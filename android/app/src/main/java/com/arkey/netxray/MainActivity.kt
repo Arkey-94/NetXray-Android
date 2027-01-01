@@ -140,7 +140,7 @@ class MainActivity : ComponentActivity() {
                     jitterMs = null,
                     pingAlert = false,
                     lossAlert = false,
-                    progress = 0f,
+                    pingProgress = 0f,
                     statusText = "Пинг: ${cfg.host}"
                 )
                 appendLog("NET", "Запуск пинг-теста (${cfg.host})", alsoSummary = true)
@@ -162,7 +162,7 @@ class MainActivity : ComponentActivity() {
                     val avg = if (samples.isNotEmpty()) samples.average() else null
                     val max = samples.maxOrNull()
                     val jitter = NetworkEngine.calcJitterMs(samples)
-                    val pingAlert = (avg ?: 0.0) > 50.0 || (rtt ?: 0.0) > 50.0
+                    val pingAlert = (avg ?: 0.0) > 50.0
                     val lossAlert = lossPct >= 0.1
 
                     uiState = uiState.copy(
@@ -175,7 +175,7 @@ class MainActivity : ComponentActivity() {
                         jitterMs = jitter,
                         pingAlert = pingAlert,
                         lossAlert = lossAlert,
-                        progress = (sent.toFloat() / cfg.packetCount.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        pingProgress = (sent.toFloat() / cfg.packetCount.coerceAtLeast(1)).coerceIn(0f, 1f)
                     )
 
                     if (cfg.lossStreakStop > 0 && lossStreak >= cfg.lossStreakStop) {
@@ -202,6 +202,7 @@ class MainActivity : ComponentActivity() {
                 uiState = uiState.copy(
                     isRunningAny = true,
                     isSpeedRunning = true,
+                    speedProgress = 0f,
                     statusText = "Замер скорости",
                     speedPhase = "Шаг 1/3: замер пинга..."
                 )
@@ -211,18 +212,18 @@ class MainActivity : ComponentActivity() {
                 uiState = uiState.copy(speedPingMs = p, speedPhase = "Шаг 2/3: Download...")
 
                 val down = NetworkEngine.runDownloadTest(cfg.speedDurationSec) { mbps, pct ->
-                    uiState = uiState.copy(downloadMbps = mbps, progress = pct)
+                    uiState = uiState.copy(downloadMbps = mbps, speedProgress = pct * 0.5f)
                 }
 
-                uiState = uiState.copy(downloadMbps = down, speedPhase = "Шаг 3/3: Upload...")
+                uiState = uiState.copy(downloadMbps = down, speedPhase = "Шаг 3/3: Upload...", speedProgress = 0.5f)
                 val up = NetworkEngine.runUploadTest(cfg.speedDurationSec) { mbps, pct ->
-                    uiState = uiState.copy(uploadMbps = mbps, progress = pct)
+                    uiState = uiState.copy(uploadMbps = mbps, speedProgress = 0.5f + pct * 0.5f)
                 }
 
                 uiState = uiState.copy(
                     uploadMbps = up,
                     speedPhase = "Замер завершён",
-                    progress = 1f
+                    speedProgress = 1f
                 )
                 appendLog(
                     "NET",
