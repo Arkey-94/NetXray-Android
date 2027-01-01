@@ -3,10 +3,14 @@ package com.arkey.netxray
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,6 +26,7 @@ import com.arkey.netxray.model.AppTab
 import com.arkey.netxray.model.LogItem
 import com.arkey.netxray.model.NetXraySettings
 import com.arkey.netxray.model.NetXrayUiState
+import com.arkey.netxray.model.ThemeMode
 import com.arkey.netxray.network.NetworkEngine
 import com.arkey.netxray.ui.components.GalaxyFloatingBar
 import com.arkey.netxray.ui.screens.LogsScreen
@@ -60,6 +65,35 @@ class MainActivity : ComponentActivity() {
                     window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 }
                 onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+            }
+
+            val systemDark = isSystemInDarkTheme()
+            val isDark = when (uiState.settings.themeMode) {
+                ThemeMode.SYSTEM -> systemDark
+                ThemeMode.DARK -> true
+                ThemeMode.LIGHT -> false
+            }
+
+            DisposableEffect(isDark) {
+                enableEdgeToEdge(
+                    statusBarStyle = if (isDark) {
+                        SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(
+                            android.graphics.Color.TRANSPARENT,
+                            android.graphics.Color.TRANSPARENT
+                        )
+                    },
+                    navigationBarStyle = if (isDark) {
+                        SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(
+                            android.graphics.Color.TRANSPARENT,
+                            android.graphics.Color.TRANSPARENT
+                        )
+                    }
+                )
+                onDispose {}
             }
 
             fun nowTime(): String = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
@@ -113,7 +147,7 @@ class MainActivity : ComponentActivity() {
 
                 for (i in 0 until cfg.packetCount) {
                     sent++
-                    val rtt = NetworkEngine.measureTcpRttMs(cfg.host, timeoutMs = 2000)
+                    val rtt = NetworkEngine.measureTcpRttMs(cfg.host, timeoutMs = 2500)
                     if (rtt != null) {
                         samples.add(rtt)
                         lossStreak = 0
@@ -171,7 +205,7 @@ class MainActivity : ComponentActivity() {
                 )
                 appendLog("NET", "Запуск замера скорости", alsoSummary = true)
 
-                val p = NetworkEngine.measureTcpRttMs(cfg.host, timeoutMs = 1500)
+                val p = NetworkEngine.measureTcpRttMs(cfg.host, timeoutMs = 2000)
                 uiState = uiState.copy(speedPingMs = p, speedPhase = "Шаг 2/3: Download...")
 
                 val down = NetworkEngine.runDownloadTest(cfg.speedDurationSec) { mbps, pct ->
@@ -200,7 +234,11 @@ class MainActivity : ComponentActivity() {
                 themeMode = uiState.settings.themeMode,
                 accentMode = uiState.settings.accentMode
             ) {
-                Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                ) {
                     when (uiState.tab) {
                         AppTab.XRAY -> XrayScreen(
                             state = uiState,
@@ -240,7 +278,11 @@ class MainActivity : ComponentActivity() {
                                     activeJob = scope.launch {
                                         try { runPingPhase(uiState.settings) }
                                         finally {
-                                            uiState = uiState.copy(isRunningAny = false, isPingRunning = false, statusText = "Готов к работе")
+                                            uiState = uiState.copy(
+                                                isRunningAny = false,
+                                                isPingRunning = false,
+                                                statusText = "Готов к работе"
+                                            )
                                         }
                                     }
                                 }
@@ -252,7 +294,11 @@ class MainActivity : ComponentActivity() {
                                     activeJob = scope.launch {
                                         try { runSpeedPhase(uiState.settings) }
                                         finally {
-                                            uiState = uiState.copy(isRunningAny = false, isSpeedRunning = false, statusText = "Готов к работе")
+                                            uiState = uiState.copy(
+                                                isRunningAny = false,
+                                                isSpeedRunning = false,
+                                                statusText = "Готов к работе"
+                                            )
                                         }
                                     }
                                 }
