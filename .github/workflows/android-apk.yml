@@ -38,6 +38,68 @@ jobs:
           printf "84831b9409646a918e30573bab4c9c91346d8abd\n" > "$SDK_DIR/licenses/android-sdk-license"
           yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" --licenses >/dev/null || true
 
+      - name: Generate launcher icons from raw/icon.png
+        run: |
+          set -e
+          SRC="android/app/src/main/res/raw/icon.png"
+          if [ ! -f "$SRC" ]; then
+            echo "icon.png not found at $SRC, skipping icon generation"
+            exit 0
+          fi
+          python3 - <<'PY'
+          from PIL import Image
+          import os
+
+          src = "android/app/src/main/res/raw/icon.png"
+          img = Image.open(src).convert("RGBA")
+
+          sizes = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192,
+          }
+          for folder, px in sizes.items():
+              out_dir = os.path.join("android/app/src/main/res", folder)
+              os.makedirs(out_dir, exist_ok=True)
+              resized = img.resize((px, px), Image.Resampling.LANCZOS)
+              resized.save(os.path.join(out_dir, "ic_launcher.png"))
+              resized.save(os.path.join(out_dir, "ic_launcher_round.png"))
+
+          fg_dir = "android/app/src/main/res/drawable"
+          os.makedirs(fg_dir, exist_ok=True)
+          canvas = Image.new("RGBA", (432, 432), (0, 0, 0, 0))
+          fg_size = int(432 * 0.72)
+          fg = img.resize((fg_size, fg_size), Image.Resampling.LANCZOS)
+          offset = ((432 - fg_size) // 2, (432 - fg_size) // 2)
+          canvas.paste(fg, offset, fg)
+          canvas.save(os.path.join(fg_dir, "ic_launcher_foreground.png"))
+
+          anydpi_dir = "android/app/src/main/res/mipmap-anydpi-v26"
+          os.makedirs(anydpi_dir, exist_ok=True)
+          adaptive_xml = '''<?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_launcher_background" />
+              <foreground android:drawable="@drawable/ic_launcher_foreground" />
+          </adaptive-icon>
+          '''
+          with open(os.path.join(anydpi_dir, "ic_launcher.xml"), "w", encoding="utf-8") as f:
+              f.write(adaptive_xml.strip() + "\n")
+          with open(os.path.join(anydpi_dir, "ic_launcher_round.xml"), "w", encoding="utf-8") as f:
+              f.write(adaptive_xml.strip() + "\n")
+
+          values_dir = "android/app/src/main/res/values"
+          os.makedirs(values_dir, exist_ok=True)
+          colors_xml = '''<?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="ic_launcher_background">#121216</color>
+          </resources>
+          '''
+          with open(os.path.join(values_dir, "ic_launcher_background.xml"), "w", encoding="utf-8") as f:
+              f.write(colors_xml.strip() + "\n")
+          PY
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
