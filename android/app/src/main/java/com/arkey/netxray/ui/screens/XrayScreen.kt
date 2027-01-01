@@ -29,12 +29,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +55,7 @@ import com.arkey.netxray.model.NetXrayUiState
 import com.arkey.netxray.model.SpeedUnit
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun XrayScreen(
     state: NetXrayUiState,
@@ -60,6 +63,7 @@ fun XrayScreen(
     onTogglePing: () -> Unit,
     onToggleSpeed: () -> Unit,
     onStopAll: () -> Unit,
+    onRefreshReset: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -67,288 +71,288 @@ fun XrayScreen(
     val alertColor = Color(0xFFEF4444)
     val bottomClearance = 96.dp
 
-    BoxWithConstraints(
+    PullToRefreshBox(
+        isRefreshing = state.isRefreshing,
+        onRefresh = onRefreshReset,
         modifier = modifier
             .fillMaxSize()
             .statusBarsPadding()
     ) {
-        val viewportHeight = maxHeight
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val viewportHeight = maxHeight
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            // Заголовок приложения слева + подпись справа в стиле One UI
-            Row(
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 2.dp),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = "NetXray",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "Built by Arkey",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Button(
-                    onClick = if (state.isRunningAny) onStopAll else onStartAll,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    shape = RoundedCornerShape(12.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(if (state.isRunningAny) "СТОП" else "СТАРТ", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = "NetXray",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "Built by Arkey",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
-                OutlinedButton(
-                    onClick = {
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("http://192.168.1.1/"))
-                        context.startActivity(intent)
-                    },
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                    shape = RoundedCornerShape(12.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text("Роутер", maxLines = 1)
-                }
-
-                Spacer(Modifier.weight(1f))
-
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    Button(
+                        onClick = if (state.isRunningAny) onStopAll else onStartAll,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        shape = RoundedCornerShape(12.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(if (state.isRunningAny) primary else Color(0xFF22C55E))
-                        )
-                        Text(
-                            text = state.statusText,
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-
-            // Блок 1: Ping & Jitter
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(
-                        if (state.pingAlert || state.lossAlert)
-                            Modifier.border(1.dp, alertColor, RoundedCornerShape(16.dp))
-                        else Modifier
-                    )
-            ) {
-                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "Ping & Jitter • ${state.settings.host}",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Button(
-                            onClick = onTogglePing,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Text(if (state.isPingRunning) "Стоп" else "Старт пинга", style = MaterialTheme.typography.labelMedium)
-                        }
+                        Text(if (state.isRunningAny) "СТОП" else "СТАРТ", fontWeight = FontWeight.SemiBold)
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                        MetricTile(
-                            title = "Пинг ср/макс",
-                            value = if (state.avgPingMs != null) "${fmt1(state.avgPingMs)}/${fmt1(state.maxPingMs ?: 0.0)}" else "—",
-                            highlight = state.pingAlert,
-                            modifier = Modifier.weight(1f)
-                        )
-                        MetricTile(
-                            title = "Jitter",
-                            value = state.jitterMs?.let { "${fmt1(it)} мс" } ?: "—",
-                            highlight = false,
-                            modifier = Modifier.weight(1f)
-                        )
-                        MetricTile(
-                            title = "Потери",
-                            value = "${fmt1(state.lossPercent)}% (${state.sentPackets}/${state.settings.packetCount})",
-                            highlight = state.lossAlert,
-                            modifier = Modifier.weight(1f)
-                        )
+                    OutlinedButton(
+                        onClick = {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("http://192.168.1.1/"))
+                            context.startActivity(intent)
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Роутер", maxLines = 1)
                     }
 
-                    LinearProgressIndicator(
-                        progress = { state.pingProgress.coerceIn(0f, 1f) },
-                        color = if (state.pingAlert || state.lossAlert) alertColor else primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(5.dp)
-                            .clip(CircleShape)
-                    )
+                    Spacer(Modifier.weight(1f))
 
-                    PingGraphCanvas(
-                        values = state.pingHistory,
-                        style = state.settings.graphStyle,
-                        strokeColor = if (state.pingAlert || state.lossAlert) alertColor else primary,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(104.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f))
-                    )
-                }
-            }
-
-            // Блок 2: Speedtest
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "Замер скорости",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Button(
-                            onClick = onToggleSpeed,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Text(if (state.isSpeedRunning) "Стоп" else "Начать замер", style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                        MetricTile(
-                            title = "Пинг",
-                            value = state.speedPingMs?.let { "${fmt1(it)} мс" } ?: "—",
-                            highlight = false,
-                            modifier = Modifier.weight(1f)
-                        )
-                        MetricTile(
-                            title = "Download",
-                            value = state.downloadMbps?.let { formatSpeed(it, state.settings.speedUnit) } ?: "—",
-                            highlight = false,
-                            valueColor = Color(0xFF22C55E),
-                            modifier = Modifier.weight(1f)
-                        )
-                        MetricTile(
-                            title = "Upload",
-                            value = state.uploadMbps?.let { formatSpeed(it, state.settings.speedUnit) } ?: "—",
-                            highlight = false,
-                            valueColor = Color(0xFFA855F7),
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest
+                    ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(if (state.isRunningAny) primary else Color(0xFF22C55E))
+                            )
                             Text(
-                                text = state.speedPhase,
+                                text = state.statusText,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (state.pingAlert || state.lossAlert)
+                                Modifier.border(1.dp, alertColor, RoundedCornerShape(16.dp))
+                            else Modifier
+                        )
+                ) {
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "Ping & Jitter • ${state.settings.host}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )
-                            Text(
-                                text = "${(state.speedProgress.coerceIn(0f, 1f) * 100f).roundToInt()}%",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFF22C55E)
+                            Button(
+                                onClick = onTogglePing,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text(if (state.isPingRunning) "Стоп" else "Старт пинга", style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            MetricTile(
+                                title = "Пинг ср/макс",
+                                value = if (state.avgPingMs != null) "${fmt1(state.avgPingMs)}/${fmt1(state.maxPingMs ?: 0.0)}" else "—",
+                                highlight = state.pingAlert,
+                                modifier = Modifier.weight(1f)
+                            )
+                            MetricTile(
+                                title = "Jitter",
+                                value = state.jitterMs?.let { "${fmt1(it)} мс" } ?: "—",
+                                highlight = false,
+                                modifier = Modifier.weight(1f)
+                            )
+                            MetricTile(
+                                title = "Потери",
+                                value = "${fmt1(state.lossPercent)}% (${state.sentPackets}/${state.settings.packetCount})",
+                                highlight = state.lossAlert,
+                                modifier = Modifier.weight(1f)
                             )
                         }
+
                         LinearProgressIndicator(
-                            progress = { state.speedProgress.coerceIn(0f, 1f) },
-                            color = Color(0xFF22C55E),
+                            progress = { state.pingProgress.coerceIn(0f, 1f) },
+                            color = if (state.pingAlert || state.lossAlert) alertColor else primary,
                             trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(6.dp)
+                                .height(5.dp)
                                 .clip(CircleShape)
+                        )
+
+                        PingGraphCanvas(
+                            values = state.pingHistory,
+                            style = state.settings.graphStyle,
+                            strokeColor = if (state.pingAlert || state.lossAlert) alertColor else primary,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(104.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f))
                         )
                     }
                 }
-            }
 
-            // Блок 3: Сводка — растягивается до нижней панели без внутреннего скролла
-            val minSummaryHeight = (viewportHeight - 440.dp - bottomClearance).coerceAtLeast(110.dp)
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = minSummaryHeight)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Сводка", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                        TextButton(
-                            onClick = {
-                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                cm.setPrimaryClip(
-                                    ClipData.newPlainText("NetXray Summary", state.summaryLines.joinToString("\n"))
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "Замер скорости",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Button(
+                                onClick = onToggleSpeed,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text(if (state.isSpeedRunning) "Стоп" else "Начать замер", style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            MetricTile(
+                                title = "Пинг",
+                                value = state.speedPingMs?.let { "${fmt1(it)} мс" } ?: "—",
+                                highlight = false,
+                                modifier = Modifier.weight(1f)
+                            )
+                            MetricTile(
+                                title = "Download",
+                                value = state.downloadMbps?.let { formatSpeed(it, state.settings.speedUnit) } ?: "—",
+                                highlight = false,
+                                valueColor = Color(0xFF22C55E),
+                                modifier = Modifier.weight(1f)
+                            )
+                            MetricTile(
+                                title = "Upload",
+                                value = state.uploadMbps?.let { formatSpeed(it, state.settings.speedUnit) } ?: "—",
+                                highlight = false,
+                                valueColor = Color(0xFFA855F7),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = state.speedPhase,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
                                 )
-                            },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                        ) {
-                            Text("Копировать", style = MaterialTheme.typography.labelSmall)
+                                Text(
+                                    text = "${(state.speedProgress.coerceIn(0f, 1f) * 100f).roundToInt()}%",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFF22C55E)
+                                )
+                            }
+                            LinearProgressIndicator(
+                                progress = { state.speedProgress.coerceIn(0f, 1f) },
+                                color = Color(0xFF22C55E),
+                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(CircleShape)
+                            )
                         }
                     }
-                    Text(
-                        text = state.summaryLines.takeLast(12).reversed().joinToString("\n"),
-                        style = MaterialTheme.typography.bodySmall,
-                        overflow = TextOverflow.Clip
-                    )
                 }
-            }
 
-            Spacer(Modifier.height(bottomClearance))
+                val minSummaryHeight = (viewportHeight - 440.dp - bottomClearance).coerceAtLeast(110.dp)
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = minSummaryHeight)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Сводка", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                            TextButton(
+                                onClick = {
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    cm.setPrimaryClip(
+                                        ClipData.newPlainText("NetXray Summary", state.summaryLines.joinToString("\n"))
+                                    )
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                            ) {
+                                Text("Копировать", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                        Text(
+                            text = state.summaryLines.takeLast(12).reversed().joinToString("\n"),
+                            style = MaterialTheme.typography.bodySmall,
+                            overflow = TextOverflow.Clip
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(bottomClearance))
+            }
         }
     }
 }
