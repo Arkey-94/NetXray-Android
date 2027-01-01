@@ -65,6 +65,8 @@ fun SettingsScreen(
     var speedUnit by remember(settings) { mutableStateOf(settings.speedUnit) }
     var graphStyle by remember(settings) { mutableStateOf(settings.graphStyle) }
     var keepScreenOn by remember(settings) { mutableStateOf(settings.keepScreenOn) }
+    var showNavLabels by remember(settings) { mutableStateOf(settings.showNavLabels) }
+    var hapticsEnabled by remember(settings) { mutableStateOf(settings.hapticsEnabled) }
     var activeDialog by remember { mutableStateOf<PickerDialogType?>(null) }
 
     Column(
@@ -168,6 +170,40 @@ fun SettingsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .clickable { showNavLabels = !showNavLabels }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Показывать подписи в панели навигации",
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(checked = showNavLabels, onCheckedChange = { showNavLabels = it })
+                }
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 14.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { hapticsEnabled = !hapticsEnabled }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Виброотклик",
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(checked = hapticsEnabled, onCheckedChange = { hapticsEnabled = it })
+                }
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 14.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
                         .clickable { keepScreenOn = !keepScreenOn }
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -196,7 +232,9 @@ fun SettingsScreen(
                         accentMode = accentMode,
                         speedUnit = speedUnit,
                         graphStyle = graphStyle,
-                        keepScreenOn = keepScreenOn
+                        keepScreenOn = keepScreenOn,
+                        showNavLabels = showNavLabels,
+                        hapticsEnabled = hapticsEnabled
                     )
                     onSave(updated)
                 },
@@ -219,6 +257,8 @@ fun SettingsScreen(
                     speedUnit = def.speedUnit
                     graphStyle = def.graphStyle
                     keepScreenOn = def.keepScreenOn
+                    showNavLabels = def.showNavLabels
+                    hapticsEnabled = def.hapticsEnabled
                     onSave(def)
                 },
                 contentPadding = PaddingValues(vertical = 12.dp)
@@ -241,7 +281,7 @@ fun SettingsScreen(
                 textAlign = TextAlign.Center
             )
             Text(
-                text = "v0.7.2-android-beta",
+                text = "v0.7.6-android-beta",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                 textAlign = TextAlign.Center
