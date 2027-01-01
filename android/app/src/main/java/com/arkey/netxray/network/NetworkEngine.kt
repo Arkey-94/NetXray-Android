@@ -22,15 +22,9 @@ data class PingProbeResult(
 
 object NetworkEngine {
 
-    private val downloadUrls = listOf(
-        "https://speed.cloudflare.com/__down?bytes=50000000",
-        "https://proof.ovh.net/files/100Mb.dat",
+    const val DEFAULT_DOWNLOAD_URL =
         "https://mirror.yandex.ru/centos-stream/9-stream/BaseOS/x86_64/iso/CentOS-Stream-9-latest-x86_64-dvd1.iso"
-    )
-    private val uploadUrls = listOf(
-        "https://speed.cloudflare.com/__up",
-        "https://httpbin.org/post"
-    )
+    const val DEFAULT_UPLOAD_URL = "https://yandex.ru"
 
     suspend fun measurePingDetailed(host: String, timeoutMs: Int = 2500): PingProbeResult =
         withContext(Dispatchers.IO) {
@@ -43,14 +37,12 @@ object NetworkEngine {
                 return@withContext PingProbeResult(null, "пустой хост")
             }
 
-            // 1. Проверяем DNS отдельно, чтобы сразу видеть, резолвится ли имя
             val resolvedIp = try {
                 InetAddress.getAllByName(cleanHost).firstOrNull()?.hostAddress
             } catch (e: Exception) {
                 return@withContext PingProbeResult(null, "DNS: ${e.javaClass.simpleName}")
             }
 
-            // 2. Пробуем TCP-подключение по стандартным портам
             var lastSocketError = "timeout"
             for (port in intArrayOf(443, 80, 53)) {
                 val start = System.nanoTime()
@@ -71,7 +63,6 @@ object NetworkEngine {
                 }
             }
 
-            // 3. Запасной вариант — корень хоста по HTTPS (без /generate_204)
             val start = System.nanoTime()
             var conn: HttpURLConnection? = null
             return@withContext try {
@@ -103,7 +94,8 @@ object NetworkEngine {
 
     suspend fun runDownloadTest(
         durationSec: Int,
-        threads: Int = 4,
+        url: String = DEFAULT_DOWNLOAD_URL,
+        threads: Int = 6,
         onTick: suspend (mbps: Double, progress01: Float) -> Unit
     ): Double = withContext(Dispatchers.IO) {
         val totalBytes = AtomicLong(0L)
@@ -119,14 +111,13 @@ object NetworkEngine {
                     val mbps = (totalBytes.get() * 8.0) / (sec * 1_000_000.0)
                     val pct = (elapsedNs.toFloat() / durationNs.toFloat()).coerceIn(0f, 1f)
                     onTick(mbps, pct)
-                    kotlinx.coroutines.delay(250)
+                    kotlinx.coroutines.delay(200)
                 }
             }
 
-            val workers = List(threads) { idx ->
+            val workers = List(threads) {
                 launch {
-                    val buffer = ByteArray(64 * 1024)
-                    val url = downloadUrls[idx % downloadUrls.size]
+                    val buffer = ByteArray(128 * 1024)
                     while (isActive && (System.nanoTime() - startNs) < durationNs) {
                         var conn: HttpURLConnection? = null
                         try {
@@ -148,7 +139,7 @@ object NetworkEngine {
                                 }
                             }
                         } catch (_: Exception) {
-                            kotlinx.coroutines.delay(300)
+                            kotlinx.coroutines.delay(250)
                         } finally {
                             conn?.disconnect()
                         }
@@ -166,10 +157,12 @@ object NetworkEngine {
 
     suspend fun runUploadTest(
         durationSec: Int,
+        url: String = DEFAULT_UPLOAD_URL,
+        threads: Int = 4,
         onTick: suspend (mbps: Double, progress01: Float) -> Unit
     ): Double = withContext(Dispatchers.IO) {
         val totalBytes = AtomicLong(0L)
-        val payload = ByteArray(128 * 1024)
+        val payload = ByteArray(512 * 1024)
         val startNs = System.nanoTime()
         val durationNs = durationSec.coerceIn(5, 60) * 1_000_000_000L
 
@@ -182,13 +175,12 @@ object NetworkEngine {
                     val mbps = (totalBytes.get() * 8.0) / (sec * 1_000_000.0)
                     val pct = (elapsedNs.toFloat() / durationNs.toFloat()).coerceIn(0f, 1f)
                     onTick(mbps, pct)
-                    kotlinx.coroutines.delay(250)
+                    kotlinx.coroutines.delay(200)
                 }
             }
 
-            val workers = List(2) { idx ->
+            val workers = List(threads) {
                 launch {
-                    val url = uploadUrls[idx % uploadUrls.size]
                     var errors = 0
                     while (isActive && (System.nanoTime() - startNs) < durationNs) {
                         var conn: HttpURLConnection? = null
@@ -203,13 +195,19 @@ object NetworkEngine {
                                 setRequestProperty("Content-Type", "application/octet-stream")
                             }
                             conn.outputStream.use { out: OutputStream ->
-                                out.write(payload)
+                                var sent = 0
+                                val step = 64 * 1024
+                                while (sent < payload.size && isActive && (System.nanoTime() - startNs) < durationNs) {
+                                    val len = minOf(step, payload.size - sent)
+                                    out.write(payload, sent, len)
+                                    sent += len
+                                    totalBytes.addAndGet(len.toLong())
+                                }
                                 out.flush()
                             }
                             val code = conn.responseCode
                             if (code in 200..399) {
                                 errors = 0
-                                totalBytes.addAndGet(payload.size.toLong())
                             } else {
                                 errors++
                                 if (errors >= 3) break
