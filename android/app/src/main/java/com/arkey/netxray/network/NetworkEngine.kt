@@ -8,11 +8,17 @@ import kotlinx.coroutines.withContext
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.HttpURLConnection
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.URL
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
+
+data class PingProbeResult(
+    val rttMs: Double?,
+    val detail: String
+)
 
 object NetworkEngine {
 
@@ -26,43 +32,65 @@ object NetworkEngine {
         "https://httpbin.org/post"
     )
 
-    suspend fun measureTcpRttMs(host: String, timeoutMs: Int = 2500): Double? = withContext(Dispatchers.IO) {
-        val cleanHost = host.trim()
-            .removePrefix("https://")
-            .removePrefix("http://")
-            .substringBefore("/")
+    suspend fun measurePingDetailed(host: String, timeoutMs: Int = 2500): PingProbeResult =
+        withContext(Dispatchers.IO) {
+            val cleanHost = host.trim()
+                .removePrefix("https://")
+                .removePrefix("http://")
+                .substringBefore("/")
 
-        for (port in intArrayOf(443, 80, 53)) {
-            val start = System.nanoTime()
-            try {
-                Socket().use { socket ->
-                    socket.soTimeout = timeoutMs
-                    socket.connect(InetSocketAddress(cleanHost, port), timeoutMs)
-                    return@withContext ((System.nanoTime() - start) / 1_000_000.0).coerceAtLeast(0.1)
+            if (cleanHost.isBlank()) {
+                return@withContext PingProbeResult(null, "пустой хост")
+            }
+
+            // 1. Проверяем DNS отдельно, чтобы сразу видеть, резолвится ли имя
+            val resolvedIp = try {
+                InetAddress.getAllByName(cleanHost).firstOrNull()?.hostAddress
+            } catch (e: Exception) {
+                return@withContext PingProbeResult(null, "DNS: ${e.javaClass.simpleName}")
+            }
+
+            // 2. Пробуем TCP-подключение по стандартным портам
+            var lastSocketError = "timeout"
+            for (port in intArrayOf(443, 80, 53)) {
+                val start = System.nanoTime()
+                try {
+                    Socket().use { socket ->
+                        socket.soTimeout = timeoutMs
+                        val target = if (resolvedIp != null) {
+                            InetSocketAddress(resolvedIp, port)
+                        } else {
+                            InetSocketAddress(cleanHost, port)
+                        }
+                        socket.connect(target, timeoutMs)
+                        val rtt = ((System.nanoTime() - start) / 1_000_000.0).coerceAtLeast(0.1)
+                        return@withContext PingProbeResult(rtt, "TCP:$port ($resolvedIp)")
+                    }
+                } catch (e: Exception) {
+                    lastSocketError = "TCP:$port ${e.javaClass.simpleName}"
                 }
-            } catch (_: Exception) {
             }
-        }
 
-        // Запасной вариант по HTTPS, если сокет режется сетью или прокси
-        val start = System.nanoTime()
-        var conn: HttpURLConnection? = null
-        try {
-            conn = (URL("https://$cleanHost/generate_204").openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                instanceFollowRedirects = true
-                connectTimeout = timeoutMs
-                readTimeout = timeoutMs
+            // 3. Запасной вариант — корень хоста по HTTPS (без /generate_204)
+            val start = System.nanoTime()
+            var conn: HttpURLConnection? = null
+            return@withContext try {
+                conn = (URL("https://$cleanHost/").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "HEAD"
+                    instanceFollowRedirects = true
+                    connectTimeout = timeoutMs
+                    readTimeout = timeoutMs
+                }
+                conn.connect()
+                val code = conn.responseCode
+                val rtt = ((System.nanoTime() - start) / 1_000_000.0).coerceAtLeast(0.1)
+                PingProbeResult(rtt, "HTTP:$code ($resolvedIp)")
+            } catch (e: Exception) {
+                PingProbeResult(null, "$lastSocketError / HTTP:${e.javaClass.simpleName}")
+            } finally {
+                conn?.disconnect()
             }
-            conn.connect()
-            conn.responseCode
-            return@withContext ((System.nanoTime() - start) / 1_000_000.0).coerceAtLeast(0.1)
-        } catch (_: Exception) {
-            null
-        } finally {
-            conn?.disconnect()
         }
-    }
 
     fun calcJitterMs(samples: List<Double>): Double {
         if (samples.size < 2) return 0.0
