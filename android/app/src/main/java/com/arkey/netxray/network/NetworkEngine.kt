@@ -16,26 +16,52 @@ import kotlin.math.abs
 
 object NetworkEngine {
 
-    const val DEFAULT_DOWNLOAD_URL =
+    private val downloadUrls = listOf(
+        "https://speed.cloudflare.com/__down?bytes=50000000",
+        "https://proof.ovh.net/files/100Mb.dat",
         "https://mirror.yandex.ru/centos-stream/9-stream/BaseOS/x86_64/iso/CentOS-Stream-9-latest-x86_64-dvd1.iso"
-    const val DEFAULT_UPLOAD_URL = "https://yandex.ru"
+    )
+    private val uploadUrls = listOf(
+        "https://speed.cloudflare.com/__up",
+        "https://httpbin.org/post"
+    )
 
-    suspend fun measureTcpRttMs(host: String, timeoutMs: Int = 2000): Double? = withContext(Dispatchers.IO) {
-        val ports = intArrayOf(443, 80, 53)
-        for (port in ports) {
+    suspend fun measureTcpRttMs(host: String, timeoutMs: Int = 2500): Double? = withContext(Dispatchers.IO) {
+        val cleanHost = host.trim()
+            .removePrefix("https://")
+            .removePrefix("http://")
+            .substringBefore("/")
+
+        for (port in intArrayOf(443, 80, 53)) {
             val start = System.nanoTime()
             try {
                 Socket().use { socket ->
                     socket.soTimeout = timeoutMs
-                    socket.connect(InetSocketAddress(host, port), timeoutMs)
-                    val elapsedMs = (System.nanoTime() - start) / 1_000_000.0
-                    return@withContext elapsedMs.coerceAtLeast(0.1)
+                    socket.connect(InetSocketAddress(cleanHost, port), timeoutMs)
+                    return@withContext ((System.nanoTime() - start) / 1_000_000.0).coerceAtLeast(0.1)
                 }
             } catch (_: Exception) {
-                // пробуем следующий порт
             }
         }
-        null
+
+        // Запасной вариант по HTTPS, если сокет режется сетью или прокси
+        val start = System.nanoTime()
+        var conn: HttpURLConnection? = null
+        try {
+            conn = (URL("https://$cleanHost/generate_204").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                instanceFollowRedirects = true
+                connectTimeout = timeoutMs
+                readTimeout = timeoutMs
+            }
+            conn.connect()
+            conn.responseCode
+            return@withContext ((System.nanoTime() - start) / 1_000_000.0).coerceAtLeast(0.1)
+        } catch (_: Exception) {
+            null
+        } finally {
+            conn?.disconnect()
+        }
     }
 
     fun calcJitterMs(samples: List<Double>): Double {
@@ -49,8 +75,7 @@ object NetworkEngine {
 
     suspend fun runDownloadTest(
         durationSec: Int,
-        url: String = DEFAULT_DOWNLOAD_URL,
-        threads: Int = 6,
+        threads: Int = 4,
         onTick: suspend (mbps: Double, progress01: Float) -> Unit
     ): Double = withContext(Dispatchers.IO) {
         val totalBytes = AtomicLong(0L)
@@ -70,15 +95,17 @@ object NetworkEngine {
                 }
             }
 
-            val workers = List(threads) {
+            val workers = List(threads) { idx ->
                 launch {
                     val buffer = ByteArray(64 * 1024)
+                    val url = downloadUrls[idx % downloadUrls.size]
                     while (isActive && (System.nanoTime() - startNs) < durationNs) {
                         var conn: HttpURLConnection? = null
                         try {
                             conn = (URL(url).openConnection() as HttpURLConnection).apply {
                                 connectTimeout = 6000
                                 readTimeout = 8000
+                                instanceFollowRedirects = true
                                 setRequestProperty("Cache-Control", "no-cache")
                                 setRequestProperty("User-Agent", "NetXray-Android/0.7.2")
                             }
@@ -111,11 +138,10 @@ object NetworkEngine {
 
     suspend fun runUploadTest(
         durationSec: Int,
-        url: String = DEFAULT_UPLOAD_URL,
         onTick: suspend (mbps: Double, progress01: Float) -> Unit
     ): Double = withContext(Dispatchers.IO) {
         val totalBytes = AtomicLong(0L)
-        val payload = ByteArray(256 * 1024)
+        val payload = ByteArray(128 * 1024)
         val startNs = System.nanoTime()
         val durationNs = durationSec.coerceIn(5, 60) * 1_000_000_000L
 
@@ -132,8 +158,9 @@ object NetworkEngine {
                 }
             }
 
-            val workers = List(3) {
+            val workers = List(2) { idx ->
                 launch {
+                    val url = uploadUrls[idx % uploadUrls.size]
                     var errors = 0
                     while (isActive && (System.nanoTime() - startNs) < durationNs) {
                         var conn: HttpURLConnection? = null
@@ -141,6 +168,7 @@ object NetworkEngine {
                             conn = (URL(url).openConnection() as HttpURLConnection).apply {
                                 requestMethod = "POST"
                                 doOutput = true
+                                instanceFollowRedirects = true
                                 connectTimeout = 6000
                                 readTimeout = 8000
                                 setFixedLengthStreamingMode(payload.size)
