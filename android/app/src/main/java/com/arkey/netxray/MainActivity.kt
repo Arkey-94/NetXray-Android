@@ -147,13 +147,15 @@ class MainActivity : ComponentActivity() {
 
                 for (i in 0 until cfg.packetCount) {
                     sent++
-                    val rtt = NetworkEngine.measureTcpRttMs(cfg.host, timeoutMs = 2500)
+                    val probe = NetworkEngine.measurePingDetailed(cfg.host, timeoutMs = 2500)
+                    val rtt = probe.rttMs
                     if (rtt != null) {
                         samples.add(rtt)
                         lossStreak = 0
                     } else {
                         lost++
                         lossStreak++
+                        appendLog("ERR", "Пинг #${i + 1} неуспешен: ${probe.detail}")
                     }
 
                     val lossPct = (lost.toDouble() / sent) * 100.0
@@ -205,7 +207,7 @@ class MainActivity : ComponentActivity() {
                 )
                 appendLog("NET", "Запуск замера скорости", alsoSummary = true)
 
-                val p = NetworkEngine.measureTcpRttMs(cfg.host, timeoutMs = 2000)
+                val p = NetworkEngine.measurePingDetailed(cfg.host, timeoutMs = 2000).rttMs
                 uiState = uiState.copy(speedPingMs = p, speedPhase = "Шаг 2/3: Download...")
 
                 val down = NetworkEngine.runDownloadTest(cfg.speedDurationSec) { mbps, pct ->
