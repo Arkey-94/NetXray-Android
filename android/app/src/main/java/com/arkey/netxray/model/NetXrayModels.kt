@@ -46,11 +46,12 @@ data class NetXrayUiState(
     val lostPackets: Int = 0,
     val pingAlert: Boolean = false,
     val lossAlert: Boolean = false,
+    val pingProgress: Float = 0f,
     val speedPingMs: Double? = null,
     val downloadMbps: Double? = null,
     val uploadMbps: Double? = null,
     val speedPhase: String = "Ожидание запуска",
-    val progress: Float = 0f,
+    val speedProgress: Float = 0f,
     val summaryLines: List<String> = listOf("[00:00:00]: NetXray Android готов к работе"),
     val logs: List<LogItem> = emptyList()
 )
