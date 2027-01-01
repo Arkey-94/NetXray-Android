@@ -46,6 +46,8 @@ jobs:
             echo "icon.png not found at $SRC, skipping icon generation"
             exit 0
           fi
+          python3 -m pip install --upgrade pip >/dev/null 2>&1 || true
+          python3 -m pip install --break-system-packages pillow >/dev/null 2>&1 || python3 -m pip install pillow >/dev/null 2>&1
           python3 - <<'PY'
           from PIL import Image
           import os
