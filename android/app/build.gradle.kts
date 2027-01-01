@@ -12,8 +12,8 @@ android {
         applicationId = "com.arkey.netxray"
         minSdk = 26
         targetSdk = 35
-        versionCode = 70201
-        versionName = "0.7.2-android-beta"
+        versionCode = 70601
+        versionName = "0.7.6-android-beta"
     }
 
     buildTypes {
