@@ -1,5 +1,6 @@
 package com.arkey.netxray.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,15 +14,21 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowRight
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +44,10 @@ import com.arkey.netxray.model.GraphStyle
 import com.arkey.netxray.model.NetXraySettings
 import com.arkey.netxray.model.SpeedUnit
 import com.arkey.netxray.model.ThemeMode
+
+private enum class PickerDialogType {
+    THEME, ACCENT, GRAPH_STYLE, SPEED_UNIT
+}
 
 @Composable
 fun SettingsScreen(
@@ -54,6 +65,7 @@ fun SettingsScreen(
     var speedUnit by remember(settings) { mutableStateOf(settings.speedUnit) }
     var graphStyle by remember(settings) { mutableStateOf(settings.graphStyle) }
     var keepScreenOn by remember(settings) { mutableStateOf(settings.keepScreenOn) }
+    var activeDialog by remember { mutableStateOf<PickerDialogType?>(null) }
 
     Column(
         modifier = modifier
@@ -117,91 +129,55 @@ fun SettingsScreen(
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
         ) {
-            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Тема и акцент", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                Text(
+                    text = "Тема и акцент",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                )
 
-                Text("Тема", style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(
-                        ThemeMode.SYSTEM to "Авто",
-                        ThemeMode.LIGHT to "Светлая",
-                        ThemeMode.DARK to "Тёмная"
-                    ).forEach { (mode, title) ->
-                        FilterChip(
-                            selected = themeMode == mode,
-                            onClick = { themeMode = mode },
-                            label = { Text(title) }
-                        )
-                    }
-                }
+                SettingsPickerRow(
+                    title = "Тема",
+                    value = themeLabel(themeMode),
+                    onClick = { activeDialog = PickerDialogType.THEME }
+                )
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 14.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
-                Text("Акцентный цвет", style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(
-                        selected = accentMode == AccentMode.SYSTEM_DYNAMIC,
-                        onClick = { accentMode = AccentMode.SYSTEM_DYNAMIC },
-                        label = { Text("Material You") }
-                    )
-                    FilterChip(
-                        selected = accentMode == AccentMode.BLUE,
-                        onClick = { accentMode = AccentMode.BLUE },
-                        label = { Text("Синий") }
-                    )
-                    FilterChip(
-                        selected = accentMode == AccentMode.EMERALD,
-                        onClick = { accentMode = AccentMode.EMERALD },
-                        label = { Text("Изумруд") }
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(
-                        selected = accentMode == AccentMode.PURPLE,
-                        onClick = { accentMode = AccentMode.PURPLE },
-                        label = { Text("Фиолет") }
-                    )
-                    FilterChip(
-                        selected = accentMode == AccentMode.AMBER,
-                        onClick = { accentMode = AccentMode.AMBER },
-                        label = { Text("Янтарь") }
-                    )
-                }
+                SettingsPickerRow(
+                    title = "Акцентный цвет",
+                    value = accentLabel(accentMode),
+                    onClick = { activeDialog = PickerDialogType.ACCENT }
+                )
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 14.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
-                Text("Стиль графика Ping", style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(
-                        GraphStyle.AREA to "Заливка",
-                        GraphStyle.LINE to "Линия",
-                        GraphStyle.STEPS to "Ступеньки"
-                    ).forEach { (st, title) ->
-                        FilterChip(
-                            selected = graphStyle == st,
-                            onClick = { graphStyle = st },
-                            label = { Text(title) }
-                        )
-                    }
-                }
+                SettingsPickerRow(
+                    title = "Стиль графика Ping",
+                    value = graphStyleLabel(graphStyle),
+                    onClick = { activeDialog = PickerDialogType.GRAPH_STYLE }
+                )
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 14.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
-                Text("Единицы скорости", style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(
-                        SpeedUnit.MBPS to "Мбит/с",
-                        SpeedUnit.MB_PER_SEC to "МБ/с",
-                        SpeedUnit.BOTH to "Оба"
-                    ).forEach { (u, title) ->
-                        FilterChip(
-                            selected = speedUnit == u,
-                            onClick = { speedUnit = u },
-                            label = { Text(title) }
-                        )
-                    }
-                }
+                SettingsPickerRow(
+                    title = "Единицы скорости",
+                    value = speedUnitLabel(speedUnit),
+                    onClick = { activeDialog = PickerDialogType.SPEED_UNIT }
+                )
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 14.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { keepScreenOn = !keepScreenOn }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("Не гасить экран во время теста", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        text = "Не гасить экран во время теста",
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f)
+                    )
                     Switch(checked = keepScreenOn, onCheckedChange = { keepScreenOn = it })
                 }
             }
@@ -274,4 +250,138 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(92.dp))
     }
+
+    when (activeDialog) {
+        PickerDialogType.THEME -> OptionPickerDialog(
+            title = "Тема",
+            options = ThemeMode.entries.map { it to themeLabel(it) },
+            selected = themeMode,
+            onSelect = { themeMode = it; activeDialog = null },
+            onDismiss = { activeDialog = null }
+        )
+
+        PickerDialogType.ACCENT -> OptionPickerDialog(
+            title = "Акцентный цвет",
+            options = AccentMode.entries.map { it to accentLabel(it) },
+            selected = accentMode,
+            onSelect = { accentMode = it; activeDialog = null },
+            onDismiss = { activeDialog = null }
+        )
+
+        PickerDialogType.GRAPH_STYLE -> OptionPickerDialog(
+            title = "Стиль графика Ping",
+            options = GraphStyle.entries.map { it to graphStyleLabel(it) },
+            selected = graphStyle,
+            onSelect = { graphStyle = it; activeDialog = null },
+            onDismiss = { activeDialog = null }
+        )
+
+        PickerDialogType.SPEED_UNIT -> OptionPickerDialog(
+            title = "Единицы скорости",
+            options = SpeedUnit.entries.map { it to speedUnitLabel(it) },
+            selected = speedUnit,
+            onSelect = { speedUnit = it; activeDialog = null },
+            onDismiss = { activeDialog = null }
+        )
+
+        null -> Unit
+    }
+}
+
+@Composable
+private fun SettingsPickerRow(
+    title: String,
+    value: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+        Icon(
+            imageVector = Icons.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun <T> OptionPickerDialog(
+    title: String,
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column {
+                options.forEach { (item, label) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(item) }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = item == selected,
+                            onClick = { onSelect(item) }
+                        )
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.padding(start = 8.dp)
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Закрыть")
+            }
+        }
+    )
+}
+
+private fun themeLabel(mode: ThemeMode): String = when (mode) {
+    ThemeMode.SYSTEM -> "Авто"
+    ThemeMode.LIGHT -> "Светлая"
+    ThemeMode.DARK -> "Тёмная"
+}
+
+private fun accentLabel(mode: AccentMode): String = when (mode) {
+    AccentMode.SYSTEM_DYNAMIC -> "Material You"
+    AccentMode.BLUE -> "Синий"
+    AccentMode.EMERALD -> "Изумруд"
+    AccentMode.PURPLE -> "Фиолет"
+    AccentMode.AMBER -> "Янтарь"
+}
+
+private fun graphStyleLabel(style: GraphStyle): String = when (style) {
+    GraphStyle.AREA -> "Заливка"
+    GraphStyle.LINE -> "Линия"
+    GraphStyle.STEPS -> "Ступеньки"
+}
+
+private fun speedUnitLabel(unit: SpeedUnit): String = when (unit) {
+    SpeedUnit.MBPS -> "Мбит/с"
+    SpeedUnit.MB_PER_SEC -> "МБ/с"
+    SpeedUnit.BOTH -> "Оба"
 }
